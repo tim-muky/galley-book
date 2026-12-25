@@ -4,6 +4,15 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
+// Host of the Supabase project, taken from the same env var the clients use, so
+// the image allowlist and the CSP can't drift from it. The paid custom domain
+// (auth.galleybook.com) went away with the move to the Supabase Free plan in
+// Dec 2026; switching hosts again only needs the env var and a redeploy.
+if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");
+}
+const supabaseHost = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).host;
+
 const nextConfig: NextConfig = {
   // Keep ffmpeg-static out of the JS bundle so `__dirname` resolves to the real
   // node_modules path at runtime (required for the binary lookup in index.js).
@@ -30,7 +39,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "auth.galleybook.com",
+        hostname: supabaseHost,
         pathname: "/storage/v1/object/public/**",
       },
       {
@@ -65,8 +74,7 @@ const nextConfig: NextConfig = {
     // and style-src because Next.js's runtime emits inline scripts/styles
     // for hydration and Tailwind v4 inlines runtime styles. Tighten with
     // nonces in a follow-up. Allowlist is the union of every host the app
-    // actually contacts (Supabase auth+storage on the custom domain and
-    // legacy alias, OAuth providers, image CDNs from Recipe parsing,
+    // actually contacts (Supabase auth+storage, OAuth providers, image CDNs from Recipe parsing,
     // Meta Pixel on the consent-gated landing page).
     const csp = [
       "default-src 'self'",
@@ -77,10 +85,10 @@ const nextConfig: NextConfig = {
       "script-src 'self' 'unsafe-inline' https://connect.facebook.net",
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
-      "img-src 'self' blob: data: https://auth.galleybook.com https://*.googleusercontent.com https://*.cdninstagram.com https://*.fbcdn.net https://*.tiktokcdn.com https://*.tiktokcdn-us.com https://img.youtube.com https://www.facebook.com",
+      `img-src 'self' blob: data: https://${supabaseHost} https://*.googleusercontent.com https://*.cdninstagram.com https://*.fbcdn.net https://*.tiktokcdn.com https://*.tiktokcdn-us.com https://img.youtube.com https://www.facebook.com`,
       // Sentry: client-side SDK POSTs events to the EU ingest endpoint. Without this
       // the browser blocks every Sentry request via CSP and we get no telemetry.
-      "connect-src 'self' https://auth.galleybook.com wss://auth.galleybook.com https://www.facebook.com https://connect.facebook.net https://*.ingest.de.sentry.io",
+      `connect-src 'self' https://${supabaseHost} wss://${supabaseHost} https://www.facebook.com https://connect.facebook.net https://*.ingest.de.sentry.io`,
       "frame-src https://appleid.apple.com https://accounts.google.com https://www.facebook.com",
     ].join("; ");
 
